@@ -109,6 +109,7 @@ async function send(url, body) {
   return result;
 }
 
+const UNSURE = "I'm not sure this answers your question, but it's the closest passage I found.";
 const UNCLEAR = "Ask me something about us, such as a price, a rule or a time, and I'll look it up.";
 
 async function ask(question) {
@@ -122,7 +123,10 @@ async function ask(question) {
     if (answer.status === "unknown") reply.replaceChildren(...unknown(answer));
     else if (answer.status === "unclear") reply.replaceChildren(make("p", "", UNCLEAR));
     else if (answer.written_by === "model") reply.replaceChildren(...worded(answer));
-    else reply.replaceChildren(...answer.citations.flatMap((one) => [quote(one), source(one)]));
+    else {
+      reply.replaceChildren(...answer.citations.flatMap((one) => [quote(one), source(one)]));
+      if (!answer.sure) reply.prepend(make("p", "unsure", UNSURE));
+    }
     if (answer.status !== "unclear") reply.append(rate(answer));
   } catch (problem) {
     const offline = problem instanceof TypeError;

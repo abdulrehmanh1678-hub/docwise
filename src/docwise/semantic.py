@@ -7,6 +7,7 @@ downloaded once. Questions and documents are never sent anywhere.
 from __future__ import annotations
 
 import hashlib
+import os
 from array import array
 from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any, Protocol
@@ -28,11 +29,11 @@ class Embedder(Protocol):
 
 
 class LocalEmbedder:
-    def __init__(self, cache: str | None = None) -> None:
+    def __init__(self, cache: str) -> None:
         from fastembed import TextEmbedding
 
         self.name = MODEL
-        self._model: Any = TextEmbedding(MODEL, cache_dir=cache)
+        self._model: Any = TextEmbedding(MODEL, cache_dir=os.environ.get("FASTEMBED_CACHE_PATH", cache))
 
     def documents(self, texts: Sequence[str]) -> list[list[float]]:
         return [vector.tolist() for vector in self._model.passage_embed(list(texts))]

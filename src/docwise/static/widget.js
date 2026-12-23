@@ -3,7 +3,7 @@
   const home = new URL(document.currentScript.src).origin;
   const host = document.createElement("div");
   // A shadow root keeps the website's styles and these ones apart.
-  const root = host.attachShadow({ mode: "closed" });
+  const root = host.attachShadow({ mode: "open" });
   const sheet = new CSSStyleSheet();
   sheet.replaceSync(`
     :host { all: initial; }

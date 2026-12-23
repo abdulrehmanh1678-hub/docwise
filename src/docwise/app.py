@@ -16,6 +16,7 @@ from docwise import __version__, documents, writer
 from docwise.answers import Answerer, Citation, Writer
 from docwise.config import Settings
 from docwise.security import SESSION_SECONDS, Guard, RateLimit, Sessions
+from docwise.semantic import Embedder, LocalEmbedder
 from docwise.store import Document, LoggedQuestion, Store
 from docwise.text import clean
 
@@ -57,6 +58,7 @@ class RelatedOut(BaseModel):
 class AnswerOut(BaseModel):
     id: str
     status: Literal["answered", "unknown", "unclear"]
+    sure: bool
     text: str
     written_by: Literal["quotes", "model"]
     statements: list[StatementOut]
@@ -98,14 +100,18 @@ def _related(citation: Citation) -> RelatedOut:
     return RelatedOut(title=citation.title, section=citation.section, page=citation.page, url=citation.url)
 
 
-def create_app(settings: Settings | None = None, model: Writer | None = None) -> FastAPI:
+def create_app(
+    settings: Settings | None = None, model: Writer | None = None, embedder: Embedder | None = None
+) -> FastAPI:
     settings = settings or Settings.from_env()
     store = Store(settings.data / "docwise.db")
     if model is None and settings.writer == "anthropic":
         model = writer.AnthropicWriter(
             settings.model, allowed=lambda: store.take_model_call(settings.model_calls_per_day)
         )
-    answerer = Answerer(store, model)
+    if embedder is None and settings.semantic:
+        embedder = LocalEmbedder(str(settings.data / "models"))
+    answerer = Answerer(store, model, embedder)
     sessions = Sessions(store.secret, settings.owner_password)
     asking = RateLimit(settings.questions_per_minute, 60)
     logging_in = RateLimit(8, 300)
@@ -159,6 +165,7 @@ def create_app(settings: Settings | None = None, model: Writer | None = None) ->
         return AnswerOut(
             id=key,
             status=answer.status,
+            sure=answer.sure,
             text=answer.text,
             written_by=answer.written_by,
             statements=[StatementOut(text=item.text, citation=item.citation) for item in answer.statements],

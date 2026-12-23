@@ -87,7 +87,7 @@ def check(written: Written, passages: Sequence[StoredPassage]) -> Answer | None:
     return Answer(
         "answered",
         " ".join(statement.text for statement in statements),
-        citations,
+        citations=citations,
         statements=statements,
         written_by="model",
     )

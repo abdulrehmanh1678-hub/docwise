@@ -1,0 +1,20 @@
+services:
+  docwise:
+    build: .
+    ports: ["127.0.0.1:8000:8000"]
+    environment:
+      DOCWISE_BUSINESS: Larkspur Pottery Studio
+      DOCWISE_CONTACT: hello@larkspurpottery.example or 01632 960142
+      DOCWISE_STARTERS: What are your opening hours?|How much is the wheel taster?|Can I put a mug in the dishwasher?
+      # At least 12 characters. Put it in a .env file next to this one.
+      DOCWISE_OWNER_PASSWORD: ${DOCWISE_OWNER_PASSWORD:?set it in .env}
+    command: ["docwise", "serve", "--host", "0.0.0.0", "--load", "/sample"]
+    volumes:
+      - data:/data
+      - ./sample/documents:/sample:ro
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+volumes:
+  data:

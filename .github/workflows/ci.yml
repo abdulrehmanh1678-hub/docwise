@@ -1,0 +1,83 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - run: pip install -e ".[dev,writer]" numpy
+      - run: ruff check .
+      - run: ruff format --check .
+      - run: mypy
+      - name: Measure the answers
+        run: |
+          { echo "### Keywords and meaning"; python eval/run.py --semantic; echo; echo "### Keywords only"; python eval/run.py; } | tee -a "$GITHUB_STEP_SUMMARY"
+
+  tests:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.12", "3.13", "3.14"]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - run: pip install -e ".[dev,writer]" numpy
+      - run: pytest --cov --cov-fail-under=95
+
+  browser:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - run: pip install -e ".[dev,browser]"
+      - run: pytest e2e
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: docker build -t docwise .
+      - name: Answer a question without any network
+        run: |
+          docker run -d --name app --network none --read-only --tmpfs /tmp --cap-drop ALL \
+            -v "$PWD/sample/documents:/sample:ro" docwise docwise serve --load /sample
+          for i in $(seq 40); do
+            [ "$(docker inspect -f '{{.State.Health.Status}}' app)" = healthy ] && break
+            sleep 2
+          done
+          docker logs app
+          cat > /tmp/ask.py <<'PY'
+          import json, urllib.request
+          body = json.dumps({"question": "Are your glazes toxic?"}).encode()
+          request = urllib.request.Request("http://127.0.0.1:8000/api/ask", body, {"Content-Type": "application/json"})
+          answer = json.load(urllib.request.urlopen(request))
+          print(json.dumps(answer, indent=1, ensure_ascii=False))
+          assert "lead-free" in answer["text"]
+          PY
+          docker exec -i app python - < /tmp/ask.py

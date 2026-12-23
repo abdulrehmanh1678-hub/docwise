@@ -37,6 +37,8 @@ class Result:
     refused: int = 0  # Said "I don't know" although the documents have the answer.
     unanswerable: int = 0
     declined: int = 0
+    hedged: int = 0  # Showed a passage for an unanswerable question, but said it may not be the answer.
+    right_hedged: int = 0
     traced: int = 0
     quoted: int = 0
     words: list[int] = field(default_factory=list)
@@ -50,9 +52,14 @@ class Result:
             "Right passage ranked first": share(self.first, self.answerable),
             "Right passage in the top 3": share(self.top3, self.answerable),
             "Answer contains the right fact": share(self.correct, self.answerable),
+            '... of which shown as "not sure"': share(self.right_hedged, self.correct),
             "Wrong or incomplete answer": share(wrong, self.answerable),
             'Said "I don\'t know" by mistake': share(self.refused, self.answerable),
-            'Correctly said "I don\'t know"': share(self.declined, self.unanswerable),
+            'Unanswerable: said "I don\'t know"': share(self.declined, self.unanswerable),
+            'Unanswerable: showed a passage as "not sure"': share(self.hedged, self.unanswerable),
+            "Unanswerable: answered anyway": share(
+                self.unanswerable - self.declined - self.hedged, self.unanswerable
+            ),
             "Quotes found word for word in the document": share(self.traced, self.quoted),
             "Median answer length": f"{statistics.median(self.words):.0f} words" if self.words else "-",
             "Median time per question": f"{statistics.median(self.milliseconds):.1f} ms",
@@ -101,6 +108,7 @@ def measure(answerer: Answerer, asked: list[dict[str, str]]) -> Result:
             result.unanswerable += 1
             ok = answer.status != "answered"
             result.declined += ok
+            result.hedged += not ok and not answer.sure
         else:
             result.answerable += 1
             ranked = [
@@ -118,6 +126,7 @@ def measure(answerer: Answerer, asked: list[dict[str, str]]) -> Result:
                     for citation in answer.citations
                 )
                 result.correct += ok
+                result.right_hedged += ok and not answer.sure
                 result.words.append(len(answer.text.split()))
         result.by_kind[kind][0] += ok
         result.by_kind[kind][1] += 1

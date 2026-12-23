@@ -40,7 +40,7 @@ def main() -> None:
 
     from docwise.semantic import LocalEmbedder, units
 
-    embedder = LocalEmbedder()
+    embedder = LocalEmbedder(str(HERE / ".models"))
     lines = (HERE / "questions.jsonl").read_text("utf-8").splitlines()
     asked = [json.loads(line)["question"] for line in lines]
     with tempfile.TemporaryDirectory() as folder:

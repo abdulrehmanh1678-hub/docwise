@@ -27,6 +27,9 @@ SECOND_SOURCE = 0.9  # How close a second passage has to come to be quoted as we
 
 # With the embedding model: how closeness in meaning turns into confidence, and its share in the whole.
 ENOUGH_WITH_MEANING = 0.45
+# Below this, a quote is shown as "the closest passage" and not as the answer. It is the lowest threshold
+# that keeps 17 of the 18 unanswerable tuning questions from being answered. Keywords alone reach that at ENOUGH.
+SURE_WITH_MEANING = 0.6
 FAR, NEAR = 0.5, 0.75
 MEANING_SHARE = 0.5
 NEAREST = 5
@@ -68,6 +71,7 @@ class Answer:
     # "unclear" means there was nothing to look up, as in "hello".
     status: Literal["answered", "unknown", "unclear"]
     text: str = ""
+    sure: bool = True  # False when the quotes may not settle the question.
     citations: list[Citation] = field(default_factory=list)
     # When there is no answer: places in the documents that come closest, offered as links only.
     related: list[Citation] = field(default_factory=list)
@@ -92,6 +96,7 @@ class Answerer:
     ) -> None:
         self.store, self.writer, self.embedder, self.options = store, writer, embedder, options
         self.enough = enough if enough is not None else ENOUGH_WITH_MEANING if embedder else ENOUGH
+        self.sure = max(self.enough, SURE_WITH_MEANING if embedder else ENOUGH)
         self._built: tuple[int, Index, Meanings | None] | None = None
         self._building = Lock()
 
@@ -155,7 +160,8 @@ class Answerer:
             return Answer("unknown", related=[one.citation for one in found if one.confidence >= RELATED][:3])
         close = [one for one in good[1:2] if one.value >= SECOND_SOURCE * good[0].value]
         citations = [one.citation for one in (good[0], *close)]
-        return Answer("answered", "\n\n".join(citation.quote for citation in citations), citations)
+        text = "\n\n".join(citation.quote for citation in citations)
+        return Answer("answered", text, good[0].confidence >= self.sure, citations)
 
 
 @dataclass(slots=True)
