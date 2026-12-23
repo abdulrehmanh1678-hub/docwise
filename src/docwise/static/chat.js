@@ -127,7 +127,7 @@ async function ask(question) {
       reply.replaceChildren(...answer.citations.flatMap((one) => [quote(one), source(one)]));
       if (!answer.sure) reply.prepend(make("p", "unsure", UNSURE));
     }
-    if (answer.status !== "unclear") reply.append(rate(answer));
+    if (answer.status === "answered") reply.append(rate(answer));
   } catch (problem) {
     const offline = problem instanceof TypeError;
     reply.replaceChildren(make("p", "problem", offline ? "There is no connection. Try again in a moment." : problem.message));

@@ -65,7 +65,7 @@ async function showDocuments() {
     return make(
       "tr", "",
       make("td", "", link, make("small", "", one.pages ? `${one.name}, ${one.pages} pages` : one.name)),
-      make("td", "", String(one.passages)),
+      make("td", "", one.held ? `${one.passages - one.held}, and ${one.held} held back` : String(one.passages)),
       make("td", "", day.format(new Date(one.added * 1000))),
       make("td", "", remove),
     );

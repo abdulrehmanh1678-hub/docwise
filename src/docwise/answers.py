@@ -19,7 +19,7 @@ log = logging.getLogger("docwise")
 # How much of the question a passage has to account for before it is offered as an answer.
 # Chosen on the "dev" questions in eval/questions.jsonl. See eval/run.py --sweep.
 ENOUGH = 0.6
-RELATED = 0.25  # The same, before it is offered as "this may help" under an "I don't know".
+RELATED = 0.25  # The same, before it is offered as a link under an "I don't know".
 CONTEXT_WORTH = 0.9  # A word found in the heading or title, against 1.0 in the quote itself.
 PASSAGE_WORTH = 0.7  # A word found elsewhere in the passage.
 RANK_FLOOR = 0.6  # The least that a passage low in the ranking keeps of its value.
@@ -27,6 +27,7 @@ SECOND_SOURCE = 0.9  # How close a second passage has to come to be quoted as we
 
 # With the embedding model: how closeness in meaning turns into confidence, and its share in the whole.
 ENOUGH_WITH_MEANING = 0.45
+RELATED_WITH_MEANING = 0.35
 # Below this, a quote is shown as "the closest passage" and not as the answer. It is the lowest threshold
 # that keeps 17 of the 18 unanswerable tuning questions from being answered. Keywords alone reach that at ENOUGH.
 SURE_WITH_MEANING = 0.6
@@ -157,7 +158,8 @@ class Answerer:
     def _quote(self, found: Sequence[Candidate]) -> Answer:
         good = [one for one in found if one.confidence >= self.enough]
         if not good:
-            return Answer("unknown", related=[one.citation for one in found if one.confidence >= RELATED][:3])
+            least = RELATED_WITH_MEANING if self.embedder else RELATED
+            return Answer("unknown", related=[one.citation for one in found if one.confidence >= least][:3])
         close = [one for one in good[1:2] if one.value >= SECOND_SOURCE * good[0].value]
         citations = [one.citation for one in (good[0], *close)]
         text = "\n\n".join(citation.quote for citation in citations)

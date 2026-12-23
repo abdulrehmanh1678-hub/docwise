@@ -21,7 +21,7 @@ dependencies = [
 [project.optional-dependencies]
 writer = ["anthropic>=1.0"]
 semantic = ["fastembed>=0.7"]
-dev = ["pytest>=8.3", "pytest-cov>=6.0", "httpx>=0.28", "ruff>=0.9", "mypy>=1.14", "reportlab>=4.2"]
+dev = ["pytest>=8.3", "pytest-cov>=6.0", "httpx>=0.28", "ruff>=0.9", "mypy>=1.14", "numpy>=2.0", "reportlab>=4.2"]
 browser = ["playwright>=1.49"]
 
 [project.scripts]
@@ -48,7 +48,7 @@ strict = true
 files = ["src"]
 
 [[tool.mypy.overrides]]
-module = "snowballstemmer.*"
+module = ["snowballstemmer.*", "fastembed.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]

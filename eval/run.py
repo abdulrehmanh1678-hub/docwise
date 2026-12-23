@@ -183,6 +183,8 @@ def main() -> int:
         )
         print("| Measure | Result |\n|---|---|")
         for name, value in found.table().items():
+            if embedder and name.startswith("Median time"):
+                continue  # The recording skips the model's own time, so this would flatter it.
             print(f"| {name} | {value} |")
         print("\n| Kind of question | Handled correctly |\n|---|---|")
         for kind, (right, total) in found.by_kind.items():
