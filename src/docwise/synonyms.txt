@@ -1,0 +1,36 @@
+# One group per line. Words in a group can stand in for each other in a search, at a lower weight.
+# Edit this file to add the words your own customers use.
+price cost charge fee rate pay
+refund reimburse money
+return exchange
+cancel quit leave withdraw
+delivery deliver shipping ship postage post dispatch courier
+broken damaged smashed cracked faulty
+child children kid kids
+adult grown
+phone telephone call number
+email mail
+address located location
+buy purchase order
+voucher gift giftcard
+book booking reserve reservation
+start begin
+finish end
+ready done finished
+repair mend fix
+clean wash
+expire expiry valid
+free complimentary
+discount concession reduction
+parking park car
+wheelchair accessible access disabled step
+dog pet animal
+food eat lunch meal snack
+drink drinks beverage
+alcohol wine beer
+hours open opening
+closed shut
+age old
+photo photograph picture
+join joining
+job vacancy career hiring

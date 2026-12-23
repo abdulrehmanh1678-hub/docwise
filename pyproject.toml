@@ -1,0 +1,63 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "docwise"
+version = "1.0.0"
+description = "A chatbot that answers from a business's own documents, quotes the passage it used, and says so when it doesn't know."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.12"
+dependencies = [
+  "fastapi>=0.115",
+  "uvicorn>=0.32",
+  "jinja2>=3.1",
+  "pypdf>=6.0",
+  "snowballstemmer>=3.0",
+]
+
+[project.optional-dependencies]
+writer = ["anthropic>=1.0"]
+dev = ["pytest>=8.3", "pytest-cov>=6.0", "httpx>=0.28", "ruff>=0.9", "mypy>=1.14", "reportlab>=4.2"]
+browser = ["playwright>=1.49"]
+
+[project.scripts]
+docwise = "docwise.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/docwise"]
+
+[tool.ruff]
+line-length = 110
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "S", "SIM", "RUF", "C4", "PT"]
+ignore = ["B008", "RUF001"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "S105", "S106", "S603"]
+"e2e/**" = ["S101", "S105", "S106", "S603", "S310"]
+"eval/**" = ["S101"]
+
+[tool.mypy]
+strict = true
+files = ["src"]
+
+[[tool.mypy.overrides]]
+module = "snowballstemmer.*"
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
+
+[tool.coverage.run]
+source = ["docwise"]
+branch = true
+omit = ["*/pdf_worker.py"]
+
+[tool.coverage.report]
+show_missing = true
