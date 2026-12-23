@@ -1,14 +1,15 @@
-name: Measure search by meaning
+name: Record the embedding model
 
-# Runs the evaluation with the embedding model, which the ordinary checks leave out.
+# Started by hand after the sample documents or questions change. It runs the real model and commits
+# its vectors, so that the evaluation can measure the search by meaning without the download.
 on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
-  measure:
+  record:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -18,8 +19,11 @@ jobs:
           cache: pip
           cache-dependency-path: pyproject.toml
       - run: pip install -e ".[semantic]"
-      - run: python eval/vectors.py vectors.json
-      - uses: actions/upload-artifact@v5
-        with:
-          name: vectors
-          path: vectors.json
+      - run: python eval/vectors.py
+      - name: Commit the recording if it changed
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add eval/vectors.json
+          git diff --cached --quiet || git commit -m "Record the embedding model's vectors"
+          git push
