@@ -17,7 +17,9 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from docwise.answers import ENOUGH, Answerer
+from vectors import Recorded
+
+from docwise.answers import Answerer
 from docwise.documents import read
 from docwise.search import Options
 from docwise.store import Store
@@ -101,10 +103,9 @@ def measure(answerer: Answerer, asked: list[dict[str, str]]) -> Result:
             result.declined += ok
         else:
             result.answerable += 1
-            index = answerer.index
             ranked = [
-                hit.entry.stored.name == item["source"] and item["evidence"] in hit.entry.stored.passage.text
-                for hit in index.search(index.understand(question), 3)
+                one.stored.name == item["source"] and item["evidence"] in one.stored.passage.text
+                for one in answerer.find(question)[:3]
             ]
             result.first += ranked[:1] == [True]
             result.top3 += any(ranked)
@@ -128,6 +129,7 @@ def measure(answerer: Answerer, asked: list[dict[str, str]]) -> Result:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     parser.add_argument("--split", choices=["dev", "test"], default="test")
+    parser.add_argument("--semantic", action="store_true", help="search by meaning too, from a recording")
     parser.add_argument("--sweep", action="store_true")
     parser.add_argument("--ablations", action="store_true")
     parser.add_argument("--failures", action="store_true")
@@ -136,9 +138,10 @@ def main() -> int:
 
     with tempfile.TemporaryDirectory() as folder:
         store = load(Path(folder))
+        embedder = Recorded() if options.semantic else None
         if options.sweep:
             for step in range(30, 95, 5):
-                found = measure(Answerer(store, enough=step / 100), questions("dev"))
+                found = measure(Answerer(store, embedder=embedder, enough=step / 100), questions("dev"))
                 total = found.correct + found.declined
                 print(
                     f"{step / 100:.2f}  right {found.correct}/{found.answerable}"
@@ -159,15 +162,15 @@ def main() -> int:
                 "Without section headings": Options(sections=False),
                 "Plain BM25": Options(spelling=False, synonyms=False, hints=False, sections=False),
             }.items():
-                found = measure(Answerer(store, options=switches), asked)
+                found = measure(Answerer(store, embedder=embedder, options=switches), asked)
                 cells = (found.first, found.answerable), (found.correct, found.answerable)
                 cells += ((found.declined, found.unanswerable),)
                 print(f"| {name} | " + " | ".join(f"{part} of {whole}" for part, whole in cells) + " |")
             return 0
 
-        found = measure(Answerer(store), asked)
+        found = measure(Answerer(store, embedder=embedder), asked)
         print(
-            f"{len(asked)} {options.split} questions, {len(store.passages())} passages, threshold {ENOUGH}\n"
+            f"{len(asked)} {options.split} questions, {len(store.passages())} passages, {'keywords and meaning' if embedder else 'keywords only'}\n"
         )
         print("| Measure | Result |\n|---|---|")
         for name, value in found.table().items():

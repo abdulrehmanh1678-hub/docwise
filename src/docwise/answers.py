@@ -5,11 +5,13 @@ from __future__ import annotations
 import logging
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
+from threading import Lock
 from typing import Literal, Protocol
 
 from docwise import text
 from docwise.passages import Sentence
-from docwise.search import Hit, Index, Options, Query
+from docwise.search import Entry, Hit, Index, Options, Query
+from docwise.semantic import Embedder, Meanings
 from docwise.store import Store, StoredPassage
 
 log = logging.getLogger("docwise")
@@ -22,6 +24,13 @@ CONTEXT_WORTH = 0.9  # A word found in the heading or title, against 1.0 in the 
 PASSAGE_WORTH = 0.7  # A word found elsewhere in the passage.
 RANK_FLOOR = 0.6  # The least that a passage low in the ranking keeps of its value.
 SECOND_SOURCE = 0.9  # How close a second passage has to come to be quoted as well.
+
+# With the embedding model: how closeness in meaning turns into confidence, and its share in the whole.
+ENOUGH_WITH_MEANING = 0.45
+FAR, NEAR = 0.5, 0.75
+MEANING_SHARE = 0.5
+NEAREST = 5
+
 QUOTE_WORDS = 60
 TABLE_ROWS = 12
 
@@ -77,52 +86,73 @@ class Answerer:
         self,
         store: Store,
         writer: Writer | None = None,
+        embedder: Embedder | None = None,
         options: Options | None = None,
-        enough: float = ENOUGH,
+        enough: float | None = None,
     ) -> None:
-        self.store, self.writer, self.options, self.enough = store, writer, options, enough
-        self._built: tuple[int, Index] | None = None
+        self.store, self.writer, self.embedder, self.options = store, writer, embedder, options
+        self.enough = enough if enough is not None else ENOUGH_WITH_MEANING if embedder else ENOUGH
+        self._built: tuple[int, Index, Meanings | None] | None = None
+        self._building = Lock()
 
-    @property
-    def index(self) -> Index:
-        version = self.store.version
-        built = self._built
-        if built is None or built[0] != version:
-            built = (version, Index(self.store.passages(), self.options))
-            self._built = built
-        return built[1]
+    def _current(self) -> tuple[Index, Meanings | None]:
+        """The index of the documents as they are now, built again after a change."""
+        with self._building:
+            version = self.store.version
+            if self._built is None or self._built[0] != version:
+                passages = self.store.passages()
+                meanings = Meanings(self.store, self.embedder, passages) if self.embedder else None
+                self._built = (version, Index(passages, self.options), meanings)
+            return self._built[1], self._built[2]
+
+    def find(self, question: str) -> list[Candidate]:
+        """The best quotes for a question, best first, however weak they are."""
+        index, meanings = self._current()
+        query = index.understand(question)
+        hits = index.search(query)
+        found = [_cite(query, hit, hits[0].score) for hit in hits]
+        if meanings:
+            closeness = meanings.compare(question)
+            nearest = sorted(range(len(closeness)), key=lambda number: -closeness[number])[:NEAREST]
+            # The nearest paragraphs join in, also when they share no word with the question.
+            for unit in (meanings.units[number] for number in nearest):
+                entry = index.entries[unit.entry]
+                found.append(_candidate(query, entry, _best(query, entry, range(unit.start, unit.stop))))
+            places = {
+                (index.entries[unit.entry].stored.id, position): close
+                for unit, close in zip(meanings.units, closeness, strict=True)
+                for position in range(unit.start, unit.stop)
+            }
+            for one in found:
+                one.confidence = one.value = _blend(one.covered, places[one.stored.id, one.best])
+        found.sort(key=lambda one: (-one.value, one.stored.id))
+        best: dict[int, Candidate] = {}
+        for one in found:
+            best.setdefault(one.stored.id, one)
+        return list(best.values())
 
     def answer(self, question: str) -> Answer:
-        index = self.index
-        query = index.understand(question)
-        if not query.terms:
+        if not self._current()[0].understand(question).terms:
             return Answer("unclear")
-        hits = index.search(query)
-        found = self._quote(query, hits)
-        if self.writer and hits and self._worth_asking(query, hits):
+        found = self.find(question)
+        quoted = self._quote(found)
+        # The paid call is skipped when the documents have next to nothing to do with the question.
+        if self.writer and found and max(one.confidence for one in found) >= self.enough / 2:
             try:
-                written = self.writer.write(question, [hit.entry.stored for hit in hits])
+                written = self.writer.write(question, [one.stored for one in found[:5]])
             except Exception:  # Whatever goes wrong with the provider, the quotes still work.
                 log.exception("The language model failed, so the answer uses quotes")
                 written = None
             if written:
                 if written.status == "unknown":
-                    written.related = found.related or found.citations
+                    written.related = quoted.related or quoted.citations
                 return written
-        return found
+        return quoted
 
-    def _worth_asking(self, query: Query, hits: Sequence[Hit]) -> bool:
-        """Skip the paid call when the documents share next to nothing with the question."""
-        return any(
-            query.coverage((hit.entry.body, 1.0), (hit.entry.context, CONTEXT_WORTH)) >= self.enough / 2
-            for hit in hits
-        )
-
-    def _quote(self, query: Query, hits: Sequence[Hit]) -> Answer:
-        found = sorted((_cite(query, hit, hits[0].score) for hit in hits), key=lambda one: -one.value)
-        good = [one for one in found if one.covered >= self.enough]
+    def _quote(self, found: Sequence[Candidate]) -> Answer:
+        good = [one for one in found if one.confidence >= self.enough]
         if not good:
-            return Answer("unknown", related=[one.citation for one in found if one.covered >= RELATED][:3])
+            return Answer("unknown", related=[one.citation for one in found if one.confidence >= RELATED][:3])
         close = [one for one in good[1:2] if one.value >= SECOND_SOURCE * good[0].value]
         citations = [one.citation for one in (good[0], *close)]
         return Answer("answered", "\n\n".join(citation.quote for citation in citations), citations)
@@ -130,24 +160,42 @@ class Answerer:
 
 @dataclass(slots=True)
 class Candidate:
+    stored: StoredPassage
     citation: Citation
+    best: int  # Position of the best sentence in the passage.
     covered: float  # How much of the question the quote and its surroundings account for.
-    value: float  # The same, adjusted for how well the search ranked the passage.
+    confidence: float
+    value: float  # The confidence, adjusted for how well the search ranked the passage.
+
+
+def _blend(covered: float, closeness: float) -> float:
+    meaning = min(1.0, max(0.0, (closeness - FAR) / (NEAR - FAR)))
+    return MEANING_SHARE * meaning + (1 - MEANING_SHARE) * covered
 
 
 def _cite(query: Query, hit: Hit, top: float) -> Candidate:
     """Pick the sentence that fits best and quote it with the rest of its paragraph."""
-    entry, stored = hit.entry, hit.entry.stored
-    sentences = stored.passage.sentences
+    sentences = hit.entry.stored.passage.sentences
+    one = _candidate(query, hit.entry, _best(query, hit.entry, range(len(sentences))))
+    one.value = one.confidence * (RANK_FLOOR + (1 - RANK_FLOOR) * hit.score / top)
+    return one
+
+
+def _best(query: Query, entry: Entry, positions: range) -> int:
+    sentences = entry.stored.passage.sentences
 
     def fit(position: int) -> float:
         own = query.coverage((entry.sentences[position], 1.0), quote=sentences[position].text)
         return own if own else -1.0
 
-    best = max(range(len(sentences)), key=lambda position: (fit(position), -position))
+    return max(positions, key=lambda position: (fit(position), -position))
+
+
+def _candidate(query: Query, entry: Entry, best: int) -> Candidate:
+    stored, sentences = entry.stored, entry.stored.passage.sentences
     quoted = _around(query, sentences, best)
     start = sentences.index(quoted[0])
-    words = set().union(*entry.sentences[start : start + len(quoted)])
+    words: set[str] = set().union(*entry.sentences[start : start + len(quoted)])
     citation = Citation(
         stored.document,
         stored.name,
@@ -160,7 +208,7 @@ def _cite(query: Query, hit: Hit, top: float) -> Candidate:
     covered = query.coverage(
         (words, 1.0), (entry.context, CONTEXT_WORTH), (entry.body, PASSAGE_WORTH), quote=citation.quote
     )
-    return Candidate(citation, covered, covered * (RANK_FLOOR + (1 - RANK_FLOOR) * hit.score / top))
+    return Candidate(stored, citation, best, covered, covered, covered)
 
 
 def _around(query: Query, sentences: list[Sentence], best: int) -> list[Sentence]:
