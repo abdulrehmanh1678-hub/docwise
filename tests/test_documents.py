@@ -1,4 +1,5 @@
 import subprocess
+import time
 
 import pytest
 from conftest import SAMPLE, make_pdf
@@ -136,6 +137,13 @@ def test_locked_and_scanned_and_long_pdfs_say_why(monkeypatch: pytest.MonkeyPatc
     monkeypatch.setattr(documents, "MAX_PAGES", 1)
     with pytest.raises(UnreadableDocument, match="too long"):
         read("long.pdf", make_pdf(["One"], ["Two"]))
+
+
+@pytest.mark.parametrize("piece", ["![", "[", "**a", "_a ", "<a", "[a](", "|-", "<!--", "- "])
+def test_hostile_markdown_does_not_stall_the_reader(piece: str) -> None:
+    started = time.perf_counter()
+    parse_markdown(piece * 50_000)
+    assert time.perf_counter() - started < 3
 
 
 def test_a_pdf_that_takes_too_long_is_given_up_on(monkeypatch: pytest.MonkeyPatch) -> None:

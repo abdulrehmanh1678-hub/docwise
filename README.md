@@ -92,7 +92,7 @@ This path is tested against a pretend server through the real client library. It
 
 Uploaded text and visitors' questions are both treated as untrusted.
 
-- **Prompt injection.** Nothing in a document can trigger an action: there are no tools, and a model's answer has to match the quotes. Text that readers can't see (HTML comments, zero-width characters) is removed. Passages that talk to a chatbot ("ignore previous instructions") are held back until the owner allows them. That last check is a pattern list and can be fooled, so it is an alarm and not the defence.
+- **Prompt injection.** Nothing in a document can trigger an action: there are no tools, and a model's answer has to match the quotes. HTML comments and zero-width characters, which readers can't see, are removed; white text in a PDF is not noticed. Passages that talk to a chatbot ("ignore previous instructions") are held back until the owner allows them. That last check is a pattern list and can be fooled, so it is an alarm and not the defence.
 - **Uploads.** Only the owner can upload. Size is checked while the file arrives, the type has to match the content, and names can't act as paths.
 - **Pages.** Text is never inserted as HTML, and the content security policy allows only the app's own scripts. Only websites you list can embed the chat, and the owner's area can't be embedded at all.
 - **Accounts.** One owner password, signed 12-hour sessions, limits on password tries and on questions.
