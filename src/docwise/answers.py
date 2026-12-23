@@ -47,12 +47,22 @@ class Citation:
 
 
 @dataclass(slots=True)
+class Statement:
+    """A sentence that a language model wrote, and which citation (from 1) backs it."""
+
+    text: str
+    citation: int
+
+
+@dataclass(slots=True)
 class Answer:
-    status: Literal["answered", "unknown"]
+    # "unclear" means there was nothing to look up, as in "hello".
+    status: Literal["answered", "unknown", "unclear"]
     text: str = ""
     citations: list[Citation] = field(default_factory=list)
     # When there is no answer: places in the documents that come closest, offered as links only.
     related: list[Citation] = field(default_factory=list)
+    statements: list[Statement] = field(default_factory=list)
     written_by: Literal["quotes", "model"] = "quotes"
 
 
@@ -64,7 +74,11 @@ class Writer(Protocol):
 
 class Answerer:
     def __init__(
-        self, store: Store, writer: Writer | None = None, options: Options | None = None, enough: float = ENOUGH
+        self,
+        store: Store,
+        writer: Writer | None = None,
+        options: Options | None = None,
+        enough: float = ENOUGH,
     ) -> None:
         self.store, self.writer, self.options, self.enough = store, writer, options, enough
         self._built: tuple[int, Index] | None = None
@@ -81,6 +95,8 @@ class Answerer:
     def answer(self, question: str) -> Answer:
         index = self.index
         query = index.understand(question)
+        if not query.terms:
+            return Answer("unclear")
         hits = index.search(query)
         found = self._quote(query, hits)
         if self.writer and hits and self._worth_asking(query, hits):

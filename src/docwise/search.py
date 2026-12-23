@@ -32,9 +32,15 @@ _DATE = (
 
 # The form of a question says what kind of fact answers it.
 _HINTS = [
-    (re.compile(r"\bhow much\b|\bprices?\b|\bcosts?\b|\bfees?\b|\bcharges?\b", re.I), re.compile(_MONEY, re.I)),
+    (
+        re.compile(r"\bhow much\b|\bprices?\b|\bcosts?\b|\bfees?\b|\bcharges?\b", re.I),
+        re.compile(_MONEY, re.I),
+    ),
     (re.compile(r"\bhow (?:long|soon|quick\w*|fast)\b", re.I), re.compile(_SPAN, re.I)),
-    (re.compile(r"\bwhen\b|\bwhat (?:time|day)\b|\bhours\b", re.I), re.compile(f"{_TIME}|{_DATE}|{_SPAN}", re.I)),
+    (
+        re.compile(r"\bwhen\b|\bwhat (?:time|day)\b|\bhours\b", re.I),
+        re.compile(f"{_TIME}|{_DATE}|{_SPAN}", re.I),
+    ),
     (re.compile(r"\bhow (?:many|old|big|hot|far)\b", re.I), re.compile(r"\d", re.I)),
     (re.compile(r"\b(?:phone|telephone|call)\b", re.I), re.compile(r"\+?\d[\d\s()-]{7,}\d")),
     (re.compile(r"\be-?mail\b", re.I), re.compile(r"\S+@\S+\.\w+")),
@@ -83,7 +89,12 @@ class Query:
     @staticmethod
     def best(term: Term, *groups: tuple[set[str], float]) -> float:
         return max(
-            (match * worth for word, match in term.matches.items() for found, worth in groups if word in found),
+            (
+                match * worth
+                for word, match in term.matches.items()
+                for found, worth in groups
+                if word in found
+            ),
             default=0.0,
         )
 
@@ -153,7 +164,9 @@ class Index:
                 for known, weight in list(matches.items()):
                     for other in text.synonyms().get(known, ()):
                         matches.setdefault(other, weight * SYNONYM_WEIGHT)
-            present = sorted((term for term in matches if term in self.postings), key=lambda term: (-matches[term], term))
+            present = sorted(
+                (term for term in matches if term in self.postings), key=lambda term: (-matches[term], term)
+            )
             # A word that appears nowhere is the most telling one: the documents don't talk about it.
             # Everyday words are the exception.
             weight = max((self._rarity(term) for term in present[:1]), default=self._rarity(""))

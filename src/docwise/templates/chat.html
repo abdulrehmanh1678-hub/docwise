@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}Ask {{ settings.business }}{% endblock %}
+{% block head %}<script src="/static/chat.js?v={{ version }}" defer></script>{% endblock %}
+{% block body %}chat{% if embed %} embed{% endif %}{% endblock %}
+{% block main %}
+<main class="column" data-contact="{{ settings.contact }}">
+  <header class="intro">
+    <h1>Ask {{ settings.business }}</h1>
+    <p>Answers are quoted from our own documents, with a link to the page they come from.</p>
+  </header>
+
+  <section id="talk" role="log" aria-live="polite" aria-label="Questions and answers"></section>
+
+  {% if empty %}
+  <p class="notice">There are no documents to answer from yet. <a href="/owner">Add some in the owner's area.</a></p>
+  {% elif settings.starters %}
+  <ul id="starters" class="starters" aria-label="Questions to start with">
+    {% for starter in settings.starters %}<li><button type="button">{{ starter }}</button></li>{% endfor %}
+  </ul>
+  {% endif %}
+
+  <form id="ask" class="ask" autocomplete="off">
+    <label for="question" class="hidden">Your question</label>
+    <input id="question" name="question" type="text" maxlength="500" required placeholder="Type a question" enterkeyhint="send">
+    <button type="submit">Ask</button>
+  </form>
+  <noscript><p class="notice">This page needs JavaScript to send your question.</p></noscript>
+</main>
+{% endblock %}

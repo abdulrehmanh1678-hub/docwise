@@ -28,7 +28,6 @@ dog pet animal
 food eat lunch meal snack
 drink drinks beverage
 alcohol wine beer
-hours open opening
 closed shut
 age old
 photo photograph picture

@@ -136,9 +136,7 @@ def parse_markdown(source: str) -> list[Block]:
             flush()
             if text := _inline(heading[2]):
                 blocks.append(Block("heading", text, level=len(heading[1])))
-        elif (
-            "|" in line and i + 1 < len(lines) and "|" in lines[i + 1] and _TABLE_RULE.match(lines[i + 1])
-        ):
+        elif "|" in line and i + 1 < len(lines) and "|" in lines[i + 1] and _TABLE_RULE.match(lines[i + 1]):
             flush()
             header = _cells(line)
             i += 2
@@ -165,10 +163,10 @@ def parse_markdown(source: str) -> list[Block]:
 
 
 def make_row(header: list[str], cells: list[str]) -> Block | None:
-    pairs = [(name, value) for name, value in zip(header, cells, strict=False) if value]
-    if not pairs:
+    pairs = [(name, cells[i] if i < len(cells) else "") for i, name in enumerate(header)]
+    text = "; ".join(f"{name}: {value}" if name else value for name, value in pairs if value)
+    if not text:
         return None
-    text = "; ".join(f"{name}: {value}" if name else value for name, value in pairs)
     return Block("row", text, cells=pairs)
 
 
@@ -269,7 +267,9 @@ def _read_pdf(name: str, data: bytes) -> Parsed:
         )
     pages = [clean(page) for page in result["pages"]]
     if not any(page.strip() for page in pages):
-        raise UnreadableDocument("This PDF has no text in it. It may be a scan, which needs text recognition.")
+        raise UnreadableDocument(
+            "This PDF has no text in it. It may be a scan, which needs text recognition."
+        )
     blocks = parse_pages(pages)
     given = squash(clean(result.get("title") or ""))[:160]
     title = given if given and given.lower() not in {"untitled", "(anonymous)"} else _title(name, blocks)

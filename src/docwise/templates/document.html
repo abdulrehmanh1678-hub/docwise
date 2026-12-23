@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}{{ title }} · {{ settings.business }}{% endblock %}
+{% block body %}reading{% endblock %}
+{% macro words(sentences) %}{% for number, text, marked in sentences %}{% if marked %}<mark id="s{{ number }}">{{ text }}</mark>{% else %}<span id="s{{ number }}">{{ text }}</span>{% endif %}{% if not loop.last %} {% endif %}{% endfor %}{% endmacro %}
+{% block main %}
+<main class="column">
+  <nav class="top"><a href="/">Ask a question</a></nav>
+  <article class="sheet">
+    <p class="file">{{ name }}</p>
+    <h1>{{ title }}</h1>
+    {% set state = namespace(kind="", page=none) %}
+    {% for entry in blocks %}
+      {% set block = entry.block %}
+      {% if state.kind == "row" and block.kind != "row" %}</tbody></table></div>{% endif %}
+      {% if state.kind == "item" and block.kind != "item" %}</ul>{% endif %}
+      {% if block.page and block.page != state.page %}
+        {% set state.page = block.page %}
+        {% if block.kind not in ("row", "item") or state.kind != block.kind %}<p class="page">Page {{ block.page }}</p>{% endif %}
+      {% endif %}
+      {% if block.kind == "heading" %}
+        <h{{ [[block.level, 2]|max, 4]|min }}>{{ block.text }}</h{{ [[block.level, 2]|max, 4]|min }}>
+      {% elif block.kind == "row" %}
+        {% if state.kind != "row" %}<div class="scroll"><table><thead><tr>{% for name, _ in block.cells %}<th scope="col">{{ name }}</th>{% endfor %}</tr></thead><tbody>{% endif %}
+        {% set number, _, marked = entry.sentences[0] %}
+        <tr id="s{{ number }}"{% if marked %} class="marked"{% endif %}>{% for _, value in block.cells %}<td>{{ value }}</td>{% endfor %}</tr>
+      {% elif block.kind == "item" %}
+        {% if state.kind != "item" %}<ul>{% endif %}<li>{{ words(entry.sentences) }}</li>
+      {% else %}
+        <p>{{ words(entry.sentences) }}</p>
+      {% endif %}
+      {% set state.kind = block.kind %}
+    {% endfor %}
+    {% if state.kind == "row" %}</tbody></table></div>{% elif state.kind == "item" %}</ul>{% endif %}
+  </article>
+</main>
+{% endblock %}

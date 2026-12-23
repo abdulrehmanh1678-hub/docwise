@@ -29,6 +29,7 @@ CREATE TABLE IF NOT EXISTS questions (
   id TEXT PRIMARY KEY, asked REAL NOT NULL, question TEXT NOT NULL, answered INTEGER NOT NULL, helpful INTEGER
 );
 CREATE INDEX IF NOT EXISTS questions_by_time ON questions(asked);
+CREATE TABLE IF NOT EXISTS vectors (key TEXT PRIMARY KEY, vector BLOB NOT NULL);
 """
 
 
@@ -100,6 +101,19 @@ class Store:
     def _changed(db: sqlite3.Connection) -> None:
         db.execute("UPDATE settings SET value = value + 1 WHERE name = 'version'")
 
+    def take_model_call(self, limit: int) -> bool:
+        """Count a paid call for today. False once the day's limit is reached."""
+        today = time.strftime("%Y-%m-%d", time.gmtime())
+        with self._open() as db:
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute("SELECT value FROM settings WHERE name = 'model_calls'").fetchone()
+            day, _, count = (row[0] if row else "").partition(" ")
+            used = int(count) if day == today else 0
+            if used >= limit:
+                return False
+            db.execute("INSERT OR REPLACE INTO settings VALUES ('model_calls', ?)", (f"{today} {used + 1}",))
+        return True
+
     # Documents
 
     def add(self, parsed: Parsed, data: bytes) -> Document:
@@ -128,7 +142,13 @@ class Store:
                 db.executemany(
                     "INSERT INTO passages (document, section, page, sentences, held) VALUES (?, ?, ?, ?, ?)",
                     [
-                        (row["id"], p.section, p.page, json.dumps([asdict(s) for s in p.sentences], ensure_ascii=False), p.held)
+                        (
+                            row["id"],
+                            p.section,
+                            p.page,
+                            json.dumps([asdict(s) for s in p.sentences], ensure_ascii=False),
+                            p.held,
+                        )
                         for p in cut(parsed)
                     ],
                 )
@@ -204,6 +224,20 @@ class Store:
             if done:
                 self._changed(db)
         return done > 0
+
+    # Vectors for searching by meaning
+
+    def vectors(self, keys: set[str]) -> dict[str, bytes]:
+        with self._open() as db:
+            rows = db.execute("SELECT key, vector FROM vectors").fetchall()
+        return {row["key"]: row["vector"] for row in rows if row["key"] in keys}
+
+    def save_vectors(self, vectors: dict[str, bytes], keep: set[str]) -> None:
+        """Save new vectors and drop those of text that is gone."""
+        with self._open() as db:
+            old = [(row[0],) for row in db.execute("SELECT key FROM vectors") if row[0] not in keep]
+            db.executemany("DELETE FROM vectors WHERE key = ?", old)
+            db.executemany("INSERT OR REPLACE INTO vectors VALUES (?, ?)", vectors.items())
 
     # Questions
 

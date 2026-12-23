@@ -1,10 +1,10 @@
 """Measure docwise on the questions in questions.jsonl.
 
-    python eval/run.py                 the reported numbers, on the test questions
-    python eval/run.py --split dev     the questions used for tuning
-    python eval/run.py --sweep         dev results for a range of "I don't know" thresholds
-    python eval/run.py --ablations     what each part of the search adds
-    python eval/run.py --failures      every question that went wrong
+python eval/run.py                 the reported numbers, on the test questions
+python eval/run.py --split dev     the questions used for tuning
+python eval/run.py --sweep         dev results for a range of "I don't know" thresholds
+python eval/run.py --ablations     what each part of the search adds
+python eval/run.py --failures      every question that went wrong
 """
 
 import argparse
@@ -97,7 +97,7 @@ def measure(answerer: Answerer, asked: list[dict[str, str]]) -> Result:
         ok = False
         if kind == "unknown":
             result.unanswerable += 1
-            ok = answer.status == "unknown"
+            ok = answer.status != "answered"
             result.declined += ok
         else:
             result.answerable += 1
@@ -108,7 +108,7 @@ def measure(answerer: Answerer, asked: list[dict[str, str]]) -> Result:
             ]
             result.first += ranked[:1] == [True]
             result.top3 += any(ranked)
-            if answer.status == "unknown":
+            if answer.status != "answered":
                 result.refused += 1
             else:
                 # Right means the fact is there and it comes from the right document.
@@ -148,7 +148,9 @@ def main() -> int:
 
         asked = questions(options.split)
         if options.ablations:
-            print("| Search | Right passage first | Right answer | Correct \"I don't know\" |\n|---|---|---|---|")
+            print(
+                '| Search | Right passage first | Right answer | Correct "I don\'t know" |\n|---|---|---|---|'
+            )
             for name, switches in {
                 "Everything on": Options(),
                 "Without spelling help": Options(spelling=False),
@@ -164,7 +166,9 @@ def main() -> int:
             return 0
 
         found = measure(Answerer(store), asked)
-        print(f"{len(asked)} {options.split} questions, {len(store.passages())} passages, threshold {ENOUGH}\n")
+        print(
+            f"{len(asked)} {options.split} questions, {len(store.passages())} passages, threshold {ENOUGH}\n"
+        )
         print("| Measure | Result |\n|---|---|")
         for name, value in found.table().items():
             print(f"| {name} | {value} |")

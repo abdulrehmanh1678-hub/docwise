@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% block title %}Documents · {{ settings.business }}{% endblock %}
+{% block head %}<script src="/static/owner.js?v={{ version }}" defer></script>{% endblock %}
+{% block body %}owner{% endblock %}
+{% block main %}
+{% if not signed_in %}
+<main class="column narrow">
+  <h1>Owner's area</h1>
+  {% if ready %}
+  <form id="login" class="stack">
+    <label for="password">Password</label>
+    <input id="password" type="password" autocomplete="current-password" required>
+    <button type="submit">Sign in</button>
+    <p id="login-problem" class="problem" role="alert"></p>
+  </form>
+  {% else %}
+  <p>Set <code>DOCWISE_OWNER_PASSWORD</code> and restart to use this page.</p>
+  {% endif %}
+</main>
+{% else %}
+<main class="column wide" data-max="{{ settings.max_bytes }}">
+  <nav class="top"><a href="/">Open the chat</a><button id="logout" type="button" class="plain">Sign out</button></nav>
+  <h1>{{ settings.business }}: documents</h1>
+  <p>Visitors can open and read every document you add here, so add only what the public may see.</p>
+
+  <section aria-labelledby="add-title">
+    <h2 id="add-title" class="hidden">Add documents</h2>
+    <div id="drop" class="drop">
+      <label for="files">Drop files here, or <span>choose them</span></label>
+      <input id="files" type="file" multiple accept=".md,.markdown,.txt,.pdf">
+      <p>Markdown, text or PDF, up to {{ settings.max_bytes // 1048576 }} MB each. A file with a name that is already here replaces the old one.</p>
+    </div>
+    <ul id="uploads" class="uploads" aria-live="polite"></ul>
+  </section>
+
+  <section id="held-section" hidden aria-labelledby="held-title">
+    <h2 id="held-title">Held back for you to check</h2>
+    <p>These passages read like instructions to a chatbot, not information for a customer. They stay out of answers and off the public pages until you allow them. If you didn't write them, remove the file.</p>
+    <ul id="held" class="held"></ul>
+  </section>
+
+  <section aria-labelledby="documents-title">
+    <h2 id="documents-title">In use</h2>
+    <div class="scroll"><table>
+      <thead><tr><th scope="col">Document</th><th scope="col">Passages</th><th scope="col">Added</th><th scope="col"><span class="hidden">Remove</span></th></tr></thead>
+      <tbody id="documents"></tbody>
+    </table></div>
+  </section>
+
+  <section aria-labelledby="questions-title">
+    <h2 id="questions-title">What visitors asked</h2>
+    {% if settings.keep_questions_days %}
+    <p>Questions without an answer show what your documents are missing. They are kept for {{ settings.keep_questions_days }} days, without anything about who asked.</p>
+    <div class="filter">
+      <label><input id="only-open" type="checkbox" checked> Only those without an answer, or marked as not helpful</label>
+      <button id="forget" type="button" class="plain">Clear the list</button>
+    </div>
+    <ul id="questions" class="questions"></ul>
+    {% else %}
+    <p>Keeping questions is switched off.</p>
+    {% endif %}
+  </section>
+
+  <section aria-labelledby="website-title">
+    <h2 id="website-title">Put it on your website</h2>
+    <p>Paste this before <code>&lt;/body&gt;</code>. Your website's address also has to be in <code>DOCWISE_EMBED_ORIGINS</code>.</p>
+    <pre id="snippet"></pre>
+  </section>
+
+  <p class="foot">docwise {{ version }}. {% if writer %}Answers are worded by {{ writer }} and checked against the documents.{% else %}Answers are quotes. No language model is used and nothing leaves this server.{% endif %}</p>
+</main>
+{% endif %}
+{% endblock %}
